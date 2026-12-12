@@ -1,4 +1,4 @@
 .env
 redis_server
 *.o
-.DS_Store
+.DS_Store.vscode/
