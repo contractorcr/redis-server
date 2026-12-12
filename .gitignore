@@ -1,0 +1,4 @@
+.env
+redis_server
+*.o
+.DS_Store
