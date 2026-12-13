@@ -63,6 +63,7 @@ bool RedisDataBase::del(const string& key) {
 }
 size_t RedisDataBase::lpush(const string& key, const string& value) {
     lock_guard<mutex> lock(db_mutex);
+    isExpiredLocked(key);  
     auto& list = list_store[key];
     list.insert(list.begin(), value);
     return list.size();
@@ -70,6 +71,7 @@ size_t RedisDataBase::lpush(const string& key, const string& value) {
 
 size_t RedisDataBase::rpush(const string& key, const string& value) {
     lock_guard<mutex> lock(db_mutex);
+    isExpiredLocked(key);  
     auto& list = list_store[key];
     list.push_back(value);
     return list.size();
@@ -174,6 +176,7 @@ int RedisDataBase::lrem(const string& key, int count, const string& value) {
 }
 bool RedisDataBase::hset(const string& key, const string& field, const string& value) {
     lock_guard<mutex> lock(db_mutex);
+    isExpiredLocked(key);  
     auto& h = hash_store[key];
     bool isNew = h.find(field) == h.end();
     h[field] = value;
@@ -199,6 +202,7 @@ bool RedisDataBase::hexists(const string& key, const string& field) {
 
 bool RedisDataBase::hdel(const string& key, const string& field) {
     lock_guard<mutex> lock(db_mutex);
+    isExpiredLocked(key);  
     auto it = hash_store.find(key);
     if (it == hash_store.end()) return false;
     bool removed = it->second.erase(field) > 0;
