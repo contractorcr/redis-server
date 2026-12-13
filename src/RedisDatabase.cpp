@@ -13,7 +13,9 @@
 #include <unistd.h>
 #include <arpa/inet.h>
 #include <chrono>
-
+#include <fstream>
+#include <cstdint>
+#include <cstdio>
 using namespace std;
  
 RedisDataBase& RedisDataBase::getInstance() {
@@ -269,5 +271,97 @@ long long RedisDataBase::ttl(const string& key) {
     if (it == expiry_map.end()) return -1;
     auto left = chrono::duration_cast<chrono::seconds>(it->second - chrono::steady_clock::now());
     return left.count();
+}
+static void writeU32(ofstream& out, uint32_t v) {
+    out.write(reinterpret_cast<const char*>(&v), sizeof(v));
+}
+static bool readU32(ifstream& in, uint32_t& v) {
+    return static_cast<bool>(in.read(reinterpret_cast<char*>(&v), sizeof(v)));
+}
+static void writeStr(ofstream& out, const string& s) {
+    writeU32(out, static_cast<uint32_t>(s.size()));
+    out.write(s.data(), s.size());
+}
+static bool readStr(ifstream& in, string& s) {
+    uint32_t n;
+    if (!readU32(in, n)) return false;
+    s.resize(n);
+    if (n > 0 && !in.read(&s[0], n)) return false;
+    return true;
+}
+
+bool RedisDataBase::dump(const string& filename) {
+    lock_guard<mutex> lock(db_mutex);
+    string tmp = filename + ".tmp";
+    ofstream out(tmp, ios::binary | ios::trunc);
+    if (!out) return false;
+
+    writeU32(out, kv_store.size());
+    for (const auto& kv : kv_store) {
+        writeStr(out, kv.first);
+        writeStr(out, kv.second);
+    }
+
+    writeU32(out, list_store.size());
+    for (const auto& l : list_store) {
+        writeStr(out, l.first);
+        writeU32(out, l.second.size());
+        for (const auto& item : l.second) writeStr(out, item);
+    }
+
+    writeU32(out, hash_store.size());
+    for (const auto& h : hash_store) {
+        writeStr(out, h.first);
+        writeU32(out, h.second.size());
+        for (const auto& f : h.second) {
+            writeStr(out, f.first);
+            writeStr(out, f.second);
+        }
+    }
+
+    out.close();
+    if (!out) return false;
+    return rename(tmp.c_str(), filename.c_str()) == 0;   // atomic replace
+}
+
+bool RedisDataBase::load(const string& filename) {
+    lock_guard<mutex> lock(db_mutex);
+    ifstream in(filename, ios::binary);
+    if (!in) return false;                    // no file yet is fine
+
+    kv_store.clear(); list_store.clear(); hash_store.clear(); expiry_map.clear();
+    uint32_t count;
+
+    if (!readU32(in, count)) return false;
+    for (uint32_t i = 0; i < count; i++) {
+        string k, v;
+        if (!readStr(in, k) || !readStr(in, v)) return false;
+        kv_store[k] = v;
+    }
+
+    if (!readU32(in, count)) return false;
+    for (uint32_t i = 0; i < count; i++) {
+        string k; uint32_t n;
+        if (!readStr(in, k) || !readU32(in, n)) return false;
+        auto& list = list_store[k];
+        for (uint32_t j = 0; j < n; j++) {
+            string item;
+            if (!readStr(in, item)) return false;
+            list.push_back(item);
+        }
+    }
+
+    if (!readU32(in, count)) return false;
+    for (uint32_t i = 0; i < count; i++) {
+        string k; uint32_t n;
+        if (!readStr(in, k) || !readU32(in, n)) return false;
+        auto& h = hash_store[k];
+        for (uint32_t j = 0; j < n; j++) {
+            string f, v;
+            if (!readStr(in, f) || !readStr(in, v)) return false;
+            h[f] = v;
+        }
+    }
+    return true;
 }
 

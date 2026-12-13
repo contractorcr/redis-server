@@ -434,5 +434,6 @@ string RedisCommandHandler::handleCommand(const string &command)
         return handleExpireCommand(tokens, db);
     else if (cmd == "TTL")
         return handleTTLCommand(tokens, db);
+        else if (cmd == "SAVE") return db.dump("dump.rdb") ? "+OK\r\n" : "-ERR save failed\r\n";
     return "-ERR unknown command\r\n";
 }

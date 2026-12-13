@@ -42,6 +42,8 @@ public:
    size_t hlen(const std::string &key);
    bool expire(const std::string& key, int seconds);
    long long ttl(const std::string& key);   // -2 no key, -1 no expiry, else seconds left
+   bool dump(const std::string& filename);
+bool load(const std::string& filename);
 
 private:
    RedisDataBase() = default;
